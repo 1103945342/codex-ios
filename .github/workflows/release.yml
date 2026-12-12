@@ -12,6 +12,10 @@ on:
   push:
     tags:
       - "v[0-9]*.[0-9]*.[0-9]*"
+    # A build on main, without the tag-only release steps, is the cheap way to
+    # see whether the tree still compiles before a tag exists.
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -62,7 +66,21 @@ jobs:
         run: make source
 
       - name: Build packages
-        run: make debs
+        shell: bash
+        run: |
+          set -o pipefail
+          make debs 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # A compile failure is a Rust error inside `make debs`, and reading the
+      # run log needs repository admin rights. The checks API answers
+      # annotations to anyone, so turn the cargo errors into annotations and a
+      # build that fails for someone else stays diagnosable from outside.
+      - name: Report the build error
+        if: failure()
+        shell: bash
+        run: |
+          python3 scripts/report-build-error.py "$RUNNER_TEMP/build.log"
+          tail -n 60 "$RUNNER_TEMP/build.log" || true
 
       - name: Summarize
         run: |
