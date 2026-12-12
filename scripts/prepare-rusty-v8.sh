@@ -25,6 +25,24 @@ source "$repository_root/configuration/upstream.env"
     exit 65
 }
 
+# The tree below this ref is a chromium checkout with hundreds of submodules on
+# chromium.googlesource.com, and a single dropped connection aborts the whole
+# clone. Every network step here is resumable, so retry instead of losing the
+# half hour of fetching that came before the failure.
+retry() {
+    local attempt=1 delay=10
+    until "$@"; do
+        if ((attempt >= 5)); then
+            echo "error: '$*' failed $attempt times" >&2
+            return 1
+        fi
+        echo "network hiccup; retrying in ${delay}s: $*" >&2
+        sleep "$delay"
+        attempt=$((attempt + 1))
+        delay=$((delay * 2))
+    done
+}
+
 stamp_file="$work_dir/.owngoal-rusty-v8-stamp"
 if [[ -f "$stamp_file" ]] &&
     [[ "$(cat "$stamp_file")" == "$RUSTY_V8_REF" ]] &&
@@ -44,11 +62,12 @@ git -C "$work_dir" remote set-url origin "$RUSTY_V8_REPO"
 rm -f "$stamp_file"
 
 echo "fetching $RUSTY_V8_REPO at $RUSTY_V8_REF"
-git -C "$work_dir" fetch --quiet --depth 1 --force origin "$RUSTY_V8_REF"
+retry git -C "$work_dir" fetch --quiet --depth 1 --force origin "$RUSTY_V8_REF"
 git -C "$work_dir" checkout --quiet --detach FETCH_HEAD
 git -C "$work_dir" reset --quiet --hard FETCH_HEAD
 git -C "$work_dir" submodule sync --quiet --recursive
-git -C "$work_dir" submodule update --init --depth 1 --jobs "${RUSTY_V8_JOBS:-8}"
+retry git -C "$work_dir" -c "submodule.fetchJobs=${RUSTY_V8_JOBS:-8}" \
+    submodule update --init --depth 1 --jobs "${RUSTY_V8_JOBS:-8}"
 
 resolved_ref="$(git -C "$work_dir" rev-parse HEAD)"
 [[ "$resolved_ref" == "$RUSTY_V8_REF" ]] || {

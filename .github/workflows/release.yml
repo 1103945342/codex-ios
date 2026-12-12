@@ -65,6 +65,15 @@ jobs:
       - name: Prepare patched source
         run: make source
 
+      - name: Cache the V8 source tree
+        uses: actions/cache@v4
+        with:
+          # Preparing the tree clones a chromium checkout with hundreds of
+          # submodules, which is most of a run's wall clock and the thing that
+          # fails when the network hiccups. It only depends on RUSTY_V8_REF.
+          path: build/ios-arm64/rusty-v8
+          key: rusty-v8-${{ hashFiles('configuration/upstream.env') }}
+
       - name: Build packages
         shell: bash
         run: |
