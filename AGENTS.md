@@ -125,8 +125,10 @@ build/                       everything generated; not source
   chromium submodules before compiling anything. `RUSTY_V8_REPO`/`RUSTY_V8_REF`
   name the same source (Follow upstream reads them out of the prepared lock),
   `scripts/prepare-rusty-v8.sh` checks it out once, and `scripts/build-ios.sh`
-  rewrites the git source to that tree with
-  `--config patch."<url>".v8.path=…` for both builds. Without that rewrite the
+  rewrites that `[patch.crates-io]` entry to a path on the prepared tree for
+  the duration of the build, restoring manifest and lock afterwards. A
+  `--config patch."<url>".v8.path=…` does not stick: Cargo canonicalises the
+  source id and keeps fetching the git repository. Without the rewrite the
   whole V8 tree is fetched a second time inside Cargo, and a single dropped
   submodule connection fails the build after half an hour.
 - `make debs` — both packages plus `SHA256SUMS`; what CI releases. On the

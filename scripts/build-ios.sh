@@ -92,30 +92,46 @@ source_v8_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$rusty_v8_root/Carg
 # Upstream patches `v8` in through a git source, and Cargo clones that source
 # with every chromium submodule before it compiles anything — the same tree
 # prepare-rusty-v8.sh has just put on disk, fetched a second time, and the
-# fetch that fails when one submodule connection drops. Point the source at the
-# prepared tree so Cargo reads that instead. A pin whose v8 comes from
-# crates.io leaves this patch unused, which is only a warning.
-v8_source="$(awk '
-    $0 == "name = \"v8\"" { in_v8 = 1; next }
-    in_v8 && $1 == "source" { gsub(/"/, "", $3); print $3; exit }
-' "$cargo_root/Cargo.lock")"
-v8_patch_key="${v8_source#git+}"
-v8_patch_key="${v8_patch_key%%\?*}"
-v8_patch_key="${v8_patch_key%%#*}"
-if [[ -z "$v8_patch_key" ]]; then
-    v8_patch_key="$RUSTY_V8_REPO"
-else
-    echo "v8 is a git dependency on $v8_patch_key; using $rusty_v8_root instead" >&2
-fi
-v8_source_patch="patch.\"${v8_patch_key}\".v8.path=\"${rusty_v8_root}\""
+# fetch that fails when one submodule connection drops. Rewrite the workspace
+# manifest so `v8` comes from that tree instead. A `--config patch."<url>"`
+# does not survive Cargo's source-id canonicalisation here, which is why this
+# edits the manifest Cargo actually reads; both the manifest and the lock are
+# restored before this script returns.
+cargo_manifest="$cargo_root/Cargo.toml"
+manifest_backup="$scratch_dir/Cargo.toml.before-build"
+/usr/bin/ditto "$cargo_manifest" "$manifest_backup"
+
+python3 - "$cargo_manifest" "$rusty_v8_root" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+tree = sys.argv[2]
+text = path.read_text()
+entry = f'v8 = {{ path = "{tree}" }}'
+from_git = re.compile(r'^v8 = \{ git = "[^"]*", rev = "[0-9a-f]+" \}$', re.M)
+if from_git.search(text):
+    text = from_git.sub(entry, text, count=1)
+elif not re.search(r'^v8 = \{ path = "', text, re.M):
+    # Older pins take v8 from crates.io and have no entry to rewrite.
+    section = re.search(r'^\[patch\.crates-io\]$', text, re.M)
+    if section:
+        text = text[: section.end()] + "\n" + entry + text[section.end():]
+    else:
+        text = text.rstrip("\n") + "\n\n[patch.crates-io]\n" + entry + "\n"
+path.write_text(text)
+PY
+echo "v8 now comes from $rusty_v8_root" >&2
 
 lock_file="$cargo_root/Cargo.lock"
 lock_backup="$scratch_dir/Cargo.lock.before-build"
 /usr/bin/ditto "$lock_file" "$lock_backup"
-restore_cargo_lock() {
+restore_build_inputs() {
+    /usr/bin/ditto "$manifest_backup" "$cargo_manifest"
     /usr/bin/ditto "$lock_backup" "$lock_file"
 }
-trap restore_cargo_lock EXIT
+trap restore_build_inputs EXIT
 
 # Host rustc would happily emit a darwin Mach-O if the target flag is dropped.
 # The vtool check below is the backstop; this is the front.
@@ -125,8 +141,7 @@ trap restore_cargo_lock EXIT
         --release \
         --target "$rust_target" \
         --package "$CARGO_PACKAGE" \
-        --bin "$CARGO_BIN" \
-        --config "$v8_source_patch"
+        --bin "$CARGO_BIN"
 ) >&2
 
 libclang_path="${LIBCLANG_PATH:-$(dirname "$(dirname "$(xcrun --find clang)")")/lib}"
@@ -134,7 +149,6 @@ libclang_path="${LIBCLANG_PATH:-$(dirname "$(dirname "$(xcrun --find clang)")")/
     echo "error: bindgen needs libclang 19+; set LIBCLANG_PATH to a directory containing libclang.dylib" >&2
     exit 69
 }
-v8_patch="patch.crates-io.v8.path=\"$rusty_v8_root\""
 (
     cd "$cargo_root"
     export V8_FROM_SOURCE=1
@@ -145,11 +159,9 @@ v8_patch="patch.crates-io.v8.path=\"$rusty_v8_root\""
         --release \
         --target "$rust_target" \
         --package "$CODE_MODE_HOST_PACKAGE" \
-        --bin "$CODE_MODE_HOST_BIN" \
-        --config "$v8_patch" \
-        --config "$v8_source_patch"
+        --bin "$CODE_MODE_HOST_BIN"
 ) >&2
-restore_cargo_lock
+restore_build_inputs
 trap - EXIT
 
 binary_names=("$CARGO_BIN" "$CODE_MODE_HOST_BIN")
