@@ -1,0 +1,16 @@
+Package: @PACKAGE_ID@
+Name: codex
+Version: @VERSION@
+Architecture: @ARCHITECTURE@
+Description: OpenAI's Codex coding agent, on your device
+ Ask for a change in plain language and Codex reads your files, writes the code
+ and runs the commands to make it happen. Run `codex` in a terminal and sign in
+ with your ChatGPT account or an API key.
+Maintainer: OwnGoal Studio <not-gonna-reply@owngoal.dev>
+Author: OpenAI <https://github.com/openai/codex>
+Section: Utilities
+Priority: optional
+Depends: firmware (>= @MIN_IOS@), uikittools, ca-certificates
+Installed-Size: @INSTALLED_SIZE@
+Depiction: https://owngoal-dev.github.io/codex/
+SileoDepiction: https://owngoal-dev.github.io/codex/depiction.json
