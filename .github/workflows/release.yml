@@ -78,6 +78,16 @@ jobs:
           restore-keys: |
             rusty-v8-
 
+      - name: Cache Cargo's downloads
+        uses: actions/cache@v4
+        with:
+          # Crates and git checkouts: the same logic as the V8 tree, and the
+          # same flaky hosts. Keyed on the pin, restored across pins.
+          path: build/ios-arm64/cargo-home
+          key: cargo-home-${{ hashFiles('configuration/upstream.env') }}
+          restore-keys: |
+            cargo-home-
+
       - name: Build packages
         shell: bash
         run: |
