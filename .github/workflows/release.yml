@@ -73,6 +73,10 @@ jobs:
           # fails when the network hiccups. It only depends on RUSTY_V8_REF.
           path: build/ios-arm64/rusty-v8
           key: rusty-v8-${{ hashFiles('configuration/upstream.env') }}
+          # A new pin must not mean cloning chromium again: restore the newest
+          # tree and let the fetch pick up the few commits in between.
+          restore-keys: |
+            rusty-v8-
 
       - name: Build packages
         shell: bash

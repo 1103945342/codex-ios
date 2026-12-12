@@ -120,6 +120,15 @@ build/                       everything generated; not source
   `git apply --unidiff-zero`. `make check` verifies relocation and rejects
   incompatible or ambiguous dependency changes.
 - `make build` — cross-compile and verify the Mach-O is iOS
+- **V8 is a git dependency upstream.** Its `[patch.crates-io]` points `v8` at
+  OpenAI's own rusty_v8 fork, so Cargo clones that repository *and* its
+  chromium submodules before compiling anything. `RUSTY_V8_REPO`/`RUSTY_V8_REF`
+  name the same source (Follow upstream reads them out of the prepared lock),
+  `scripts/prepare-rusty-v8.sh` checks it out once, and `scripts/build-ios.sh`
+  rewrites the git source to that tree with
+  `--config patch."<url>".v8.path=…` for both builds. Without that rewrite the
+  whole V8 tree is fetched a second time inside Cargo, and a single dropped
+  submodule connection fails the build after half an hour.
 - `make debs` — both packages plus `SHA256SUMS`; what CI releases. On the
   macOS runner this takes 2 to 4 hours because V8 is built from source; the
   Release job timeout is 360 minutes, GitHub's ceiling. A run that shows
@@ -144,6 +153,11 @@ and `workflow_dispatch` is the documented exception. A packaging respin
 `X.Y.Z-N` already tracks upstream `X.Y.Z`, so the job advances on a new
 stable version rather than a different same-version SHA. owngoal-packages
 fetches the release at 04:00 UTC.
+
+A workflow run's log needs repository admin rights, so a failed `Build packages`
+annotates the cargo errors instead: `scripts/report-build-error.py` turns the end
+of the build log into workflow annotations, and the checks API answers those to
+anyone. Pushing `main` runs the same job without the tag-only release steps.
 
 ## RootHide signing and launcher checks
 

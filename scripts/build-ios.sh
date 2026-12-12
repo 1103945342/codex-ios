@@ -89,6 +89,34 @@ source_v8_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$rusty_v8_root/Carg
     exit 65
 }
 
+# Upstream patches `v8` in through a git source, and Cargo clones that source
+# with every chromium submodule before it compiles anything — the same tree
+# prepare-rusty-v8.sh has just put on disk, fetched a second time, and the
+# fetch that fails when one submodule connection drops. Point the source at the
+# prepared tree so Cargo reads that instead. A pin whose v8 comes from
+# crates.io leaves this patch unused, which is only a warning.
+v8_source="$(awk '
+    $0 == "name = \"v8\"" { in_v8 = 1; next }
+    in_v8 && $1 == "source" { gsub(/"/, "", $3); print $3; exit }
+' "$cargo_root/Cargo.lock")"
+v8_patch_key="${v8_source#git+}"
+v8_patch_key="${v8_patch_key%%\?*}"
+v8_patch_key="${v8_patch_key%%#*}"
+if [[ -z "$v8_patch_key" ]]; then
+    v8_patch_key="$RUSTY_V8_REPO"
+else
+    echo "v8 is a git dependency on $v8_patch_key; using $rusty_v8_root instead" >&2
+fi
+v8_source_patch="patch.\"${v8_patch_key}\".v8.path=\"${rusty_v8_root}\""
+
+lock_file="$cargo_root/Cargo.lock"
+lock_backup="$scratch_dir/Cargo.lock.before-build"
+/usr/bin/ditto "$lock_file" "$lock_backup"
+restore_cargo_lock() {
+    /usr/bin/ditto "$lock_backup" "$lock_file"
+}
+trap restore_cargo_lock EXIT
+
 # Host rustc would happily emit a darwin Mach-O if the target flag is dropped.
 # The vtool check below is the backstop; this is the front.
 (
@@ -97,7 +125,8 @@ source_v8_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$rusty_v8_root/Carg
         --release \
         --target "$rust_target" \
         --package "$CARGO_PACKAGE" \
-        --bin "$CARGO_BIN"
+        --bin "$CARGO_BIN" \
+        --config "$v8_source_patch"
 ) >&2
 
 libclang_path="${LIBCLANG_PATH:-$(dirname "$(dirname "$(xcrun --find clang)")")/lib}"
@@ -106,13 +135,6 @@ libclang_path="${LIBCLANG_PATH:-$(dirname "$(dirname "$(xcrun --find clang)")")/
     exit 69
 }
 v8_patch="patch.crates-io.v8.path=\"$rusty_v8_root\""
-lock_file="$cargo_root/Cargo.lock"
-lock_backup="$scratch_dir/Cargo.lock.before-code-mode-host"
-/usr/bin/ditto "$lock_file" "$lock_backup"
-restore_cargo_lock() {
-    /usr/bin/ditto "$lock_backup" "$lock_file"
-}
-trap restore_cargo_lock EXIT
 (
     cd "$cargo_root"
     export V8_FROM_SOURCE=1
@@ -124,7 +146,8 @@ trap restore_cargo_lock EXIT
         --target "$rust_target" \
         --package "$CODE_MODE_HOST_PACKAGE" \
         --bin "$CODE_MODE_HOST_BIN" \
-        --config "$v8_patch"
+        --config "$v8_patch" \
+        --config "$v8_source_patch"
 ) >&2
 restore_cargo_lock
 trap - EXIT
