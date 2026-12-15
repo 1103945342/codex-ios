@@ -1,33 +1,36 @@
-# codex
+# codex for iOS
 
 [OpenAI Codex](https://github.com/openai/codex) — the terminal coding agent —
-built for iOS on custom firmware and installed as `codex`. One arm64 build, packaged
-for both **roothide** and **rootless** bootstraps.
+built for iOS on custom firmware and installed as `codex`. One arm64 build,
+packaged for both **roothide** and **rootless** bootstraps.
+
+This is an iOS packaging of [openai/codex](https://github.com/openai/codex):
+the build fetches upstream at a pinned commit, applies the patches in
+`patches/`, and cross-compiles the CLI and its `codex-code-mode-host` sidecar
+for `aarch64-apple-ios` on GitHub Actions.
 
 ## Install
 
-From the [OwnGoal Studio repository](https://github.com/owngoal-dev/owngoal-packages),
-or grab the `.deb` for your bootstrap from
-[Releases](../../releases) and `dpkg -i` it:
+Grab the `.deb` for your bootstrap from [Releases](../../releases):
 
-| bootstrap | package architecture |
-| --------- | -------------------- |
-| rootless  | `iphoneos-arm64`     |
-| roothide  | `iphoneos-arm64e`    |
+| your bootstrap | download |
+| -------------- | -------- |
+| rootless (Dopamine, palera1n rootless) | `wiki.qaq.codex_<version>_iphoneos-arm64.deb` |
+| roothide (RootHide Dopamine) | `wiki.qaq.codex_<version>_iphoneos-arm64e.deb` |
 
 The architecture field names the **bootstrap layout**, not the CPU — both
 packages carry the same arm64 binary. If you are unsure which you have, ask the
 device: `dpkg --print-architecture`.
 
-Requires iOS 15 or later and a bootstrap that provides a shell. Then run `codex`
-in a terminal on device.
+Install it with your package manager or `dpkg -i`, then run `codex` in a
+terminal on device. Requires iOS 15 or later and a bootstrap that provides a
+shell.
 
 ## What this repository is
 
-Packaging, not a fork. There is no application source here: the build fetches
-openai/codex at a pinned commit, applies the patches in `patches/`,
-cross-compiles the CLI and its real `codex-code-mode-host` sidecar for
-`aarch64-apple-ios`, and produces the two packages. V8 is built jitless from
+Packaging, not a fork. There is no application source here: `make source`
+fetches openai/codex at the commit in `configuration/upstream.env`, applies
+`patches/`, and `make debs` produces both packages. V8 is built jitless from
 the matching pinned `rusty_v8` source; no Direct fallback or placeholder host
 is substituted.
 
@@ -35,6 +38,14 @@ The Rust binary is **not** linked with RootHide's libvroot. C tools in the
 bootstrap (git, bash) can keep writing `/bin/sh` on roothide because vroot
 rewrites those APIs at compile time; this process talks to libSystem directly,
 so it has to probe for the bootstrap's shell. See `AGENTS.md`.
+
+## Releases are automatic
+
+`Follow upstream` runs every day at 00:00 UTC: it pins the newest stable
+`openai/codex` release, checks that `patches/` still apply, commits, tags, and
+starts `Release`, which builds both packages on a macOS runner and publishes
+them here with `SHA256SUMS` and a generated `depiction.json` (the changelog
+Sileo shows).
 
 ## Build it yourself
 
@@ -46,16 +57,9 @@ make check     # scripts, config, patch set
 make debs      # both packages + SHA256SUMS, into build/Packages
 ```
 
-To install on an attached device over USB:
-
-```sh
-iproxy 4422:2222 &
-make install
-```
-
 `make help` lists the rest.
 
 ## Credits
 
-Codex is by OpenAI, Apache-2.0. This repository only packages it; the iOS
-patches are MIT.
+Codex is by OpenAI. This repository only packages it; the iOS patches and the
+packaging scripts are MIT.

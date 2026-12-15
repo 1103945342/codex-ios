@@ -30,6 +30,21 @@ source "$repository_root/configuration/upstream.env"
 : "${CODE_MODE_HOST_BIN:?}"
 
 package_id="${PACKAGE_ID:-wiki.qaq.codex}"
+
+# Depiction and SileoDepiction name the repository that built the package, so a
+# fork keeps pointing at itself instead of at whichever repository it came from.
+repository_slug="${GITHUB_REPOSITORY:-}"
+if [[ -z "$repository_slug" ]]; then
+    origin_url="$(git -C "$repository_root" config --get remote.origin.url 2>/dev/null || true)"
+    repository_slug="${origin_url#*github.com}"
+    repository_slug="${repository_slug#[:/]}"
+    repository_slug="${repository_slug%.git}"
+fi
+[[ "$repository_slug" == */* ]] || {
+    echo "error: cannot tell which GitHub repository this package comes from" >&2
+    exit 65
+}
+
 control_template="$repository_root/packaging/DEBIAN/control"
 entitlements="$repository_root/packaging/${PROGRAM}.entitlements"
 launcher_source="$repository_root/packaging/${PROGRAM}.launcher.c"
@@ -150,6 +165,7 @@ sed \
     -e "s|@ARCHITECTURE@|$architecture|g" \
     -e "s|@INSTALLED_SIZE@|$installed_size|g" \
     -e "s|@MIN_IOS@|$MIN_IOS|g" \
+    -e "s|@REPOSITORY@|$repository_slug|g" \
     -e "s|@UPSTREAM@|$upstream_label|g" \
     "$control_template" >"$debian/control"
 chmod 0644 "$debian/control"

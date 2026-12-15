@@ -146,9 +146,16 @@ binary runs with its entitlements ignored (trustcache never saw it).
 Same as kk: a non-draft, non-prerelease tag `vX.Y.Z`; assets whose names end
 in `iphoneos-arm64.deb` / `iphoneos-arm64e.deb`; a `SHA256SUMS` of bare names.
 
+The package's `SileoDepiction` is
+`https://github.com/<owner>/<repo>/releases/latest/download/depiction.json`:
+`scripts/render-depiction.py` rebuilds that asset from every release's notes
+when a tag publishes, so the changelog Sileo shows is generated, never edited
+by hand, and cannot go stale the way a hand-written page does.
+
 `Follow upstream` runs every day at 00:00 UTC: pin to the newest stable
 `openai/codex` `rust-vX.Y.Z` release, `make source` to prove `patches/` still
-apply, then commit and tag `vX.Y.Z` as `bot <bot@owngoal.dev>` and dispatch
+apply, then commit and tag `vX.Y.Z` as `bot <1103945342@users.noreply.github.com>`
+and dispatch
 `Release` on that tag (`gh workflow run release.yml --ref vX.Y.Z`): a tag
 pushed with the workflow's own token never fires a push-triggered workflow,
 and `workflow_dispatch` is the documented exception. A packaging respin
@@ -159,7 +166,8 @@ fetches the release at 04:00 UTC.
 A workflow run's log needs repository admin rights, so a failed `Build packages`
 annotates the cargo errors instead: `scripts/report-build-error.py` turns the end
 of the build log into workflow annotations, and the checks API answers those to
-anyone. Pushing `main` runs the same job without the tag-only release steps.
+anyone. A tag builds and publishes; `workflow_dispatch` builds without the
+tag-only release steps.
 
 ## RootHide signing and launcher checks
 

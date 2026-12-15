@@ -11,11 +11,8 @@ name: Release
 on:
   push:
     tags:
+      # Also matches a packaging respin such as v0.177.4-1.
       - "v[0-9]*.[0-9]*.[0-9]*"
-    # A build on main, without the tag-only release steps, is the cheap way to
-    # see whether the tree still compiles before a tag exists.
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -142,3 +139,18 @@ jobs:
           || { gh release edit "${GITHUB_REF_NAME}" --notes-file /tmp/release-notes.md &&
                gh release upload "${GITHUB_REF_NAME}" \
                  build/Packages/*.deb build/Packages/SHA256SUMS --clobber; }
+
+      # SileoDepiction points at releases/latest/download/depiction.json, so the
+      # depiction has to be an asset of the newest release, rebuilt from every
+      # release's notes on each publish — a changelog nobody edits by hand.
+      - name: Publish the depiction
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" >"$RUNNER_TEMP/releases.json"
+          python3 scripts/render-depiction.py \
+            --releases "$RUNNER_TEMP/releases.json" \
+            --repository "$GITHUB_REPOSITORY" >"$RUNNER_TEMP/depiction.json"
+          python3 -m json.tool "$RUNNER_TEMP/depiction.json" >/dev/null
+          gh release upload "${GITHUB_REF_NAME}" "$RUNNER_TEMP/depiction.json" --clobber
